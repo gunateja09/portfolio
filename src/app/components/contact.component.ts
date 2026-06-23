@@ -1,4 +1,5 @@
-import { Component, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
 import { FormsModule, NgForm } from '@angular/forms';
 import { RevealDirective } from '../reveal.directive';
 
@@ -46,8 +47,9 @@ import { RevealDirective } from '../reveal.directive';
               <textarea id="message" name="message" placeholder="Tell me about your project..."
                         ngModel required></textarea>
             </div>
-            <button type="submit" class="btn btn-primary" style="justify-content:center;">
-              Send Message
+            <button type="submit" class="btn btn-primary" style="justify-content:center;"
+                    [disabled]="sending()">
+              {{ sending() ? 'Sending…' : 'Send Message' }}
             </button>
             <p class="form-note" [class.ok]="sent()">{{ note() }}</p>
           </form>
@@ -57,8 +59,14 @@ import { RevealDirective } from '../reveal.directive';
   `,
 })
 export class ContactComponent {
+  private readonly http = inject(HttpClient);
+
+  /** FormSubmit delivers submissions to this inbox. */
+  private readonly endpoint = 'https://formsubmit.co/ajax/gunatej09@gmail.com';
+
   readonly note = signal('');
   readonly sent = signal(false);
+  readonly sending = signal(false);
 
   onSubmit(form: NgForm): void {
     if (form.invalid) {
@@ -67,11 +75,36 @@ export class ContactComponent {
       form.control.markAllAsTouched();
       return;
     }
-    const { name, email } = form.value;
-    this.sent.set(true);
-    this.note.set(
-      `Thanks, ${name}! Your message has been queued. I'll reply to ${email} soon.`,
-    );
-    form.resetForm();
+
+    const { name, email, message } = form.value;
+    this.sending.set(true);
+    this.sent.set(false);
+    this.note.set('');
+
+    this.http
+      .post<{ success: string; message: string }>(this.endpoint, {
+        name,
+        email,
+        message,
+        _subject: `Portfolio contact from ${name}`,
+        _template: 'table',
+      })
+      .subscribe({
+        next: () => {
+          this.sending.set(false);
+          this.sent.set(true);
+          this.note.set(
+            `Thanks, ${name}! Your message has been sent. I'll reply to ${email} soon.`,
+          );
+          form.resetForm();
+        },
+        error: () => {
+          this.sending.set(false);
+          this.sent.set(false);
+          this.note.set(
+            'Something went wrong sending your message. Please email me directly instead.',
+          );
+        },
+      });
   }
 }
